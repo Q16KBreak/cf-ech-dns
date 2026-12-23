@@ -49,8 +49,23 @@ func validIP(ip string) bool {
 	a, e := netip.ParseAddr(ip)
 	return e == nil && a.IsGlobalUnicast() && !a.Unmap().IsPrivate() && a.Zone() == ""
 }
+func listenAddr(value string) string {
+	if value != "" && strings.Trim(value, "0123456789") == "" {
+		return ":" + value
+	}
+	return value
+}
+
 func loadConfig() (config, error) {
-	c := config{dnsAddr: env("DNS_LISTEN", ":5353"), httpAddr: env("HTTP_LISTEN", ":8080"), path: env("DOH_PATH", "/dns-query"), header: http.CanonicalHeaderKey(env("REAL_IP_HEADER", "X-Real-IP")), csv: env("CFST_CSV", "/input/result.csv"), state: env("STATE_FILE", "/data/state.json"), seeds: list(env("EDGE_IPS", ""))}
+	c := config{
+		dnsAddr:  listenAddr(env("DNS_LISTEN", "5353")),
+		httpAddr: listenAddr(env("HTTP_LISTEN", "8080")),
+		path:     env("DOH_PATH", "/dns-query"),
+		header:   http.CanonicalHeaderKey(env("REAL_IP_HEADER", "X-Real-IP")),
+		csv:      env("CFST_CSV", "/input/result.csv"),
+		state:    env("STATE_FILE", "/data/state.json"),
+		seeds:    list(env("EDGE_IPS", "")),
+	}
 	c.portHeader = http.CanonicalHeaderKey(env("REAL_PORT_HEADER", "X-Real-Port"))
 	if c.dnsAddr == "" && c.httpAddr == "" {
 		return c, fmt.Errorf("enable DNS_LISTEN or HTTP_LISTEN")

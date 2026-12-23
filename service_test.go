@@ -18,6 +18,17 @@ import (
 	"time"
 )
 
+func TestListenAddr(t *testing.T) {
+	for input, want := range map[string]string{
+		"5353": ":5353", "8080": ":8080", ":5353": ":5353", "": "",
+		"127.0.0.1:5353": "127.0.0.1:5353", "[::1]:8080": "[::1]:8080",
+	} {
+		if got := listenAddr(input); got != want {
+			t.Errorf("listenAddr(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
 func TestRealIP(t *testing.T) {
 	proxies, err := parseProxies("10.0.0.0/24,2001:db8::1")
 	if err != nil {

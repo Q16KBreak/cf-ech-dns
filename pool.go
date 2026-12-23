@@ -275,7 +275,7 @@ func startupState(c config) (snapshot, error) {
 		}
 	}
 	if c.cfst == nil && len(c.seeds) == 0 && len(candidates(c, state.IPs)) == 0 {
-		return state, errors.New("没有可用的上游 IP。请在 .env 中填写 EDGE_IPS，或挂载 tools/cfst 和 tools/ip.txt 并设置 CFST_ENABLED=true，也可提供 input/result.csv。然后运行 docker compose up -d")
+		return state, errors.New("没有可用的上游 IP。请在 compose.yaml 的 environment 中填写 EDGE_IPS，或挂载 tools/cfst 和 tools/ip.txt 并启用 CFST_ENABLED，也可提供 input/result.csv。然后运行 docker compose up -d")
 	}
 	return state, nil
 }

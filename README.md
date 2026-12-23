@@ -4,20 +4,19 @@ cf-ech-dns 接收 UDP、TCP 和 DoH 请求，通过启用 ECH 的 HTTP/2 连接�
 
 ## 快速开始
 
-使用 Docker Compose 2.24 或更高版本，在项目目录运行：
+在项目目录准备挂载目录：
 
 ~~~sh
 mkdir -p input tools
-cp -n .env.example .env
 ~~~
 
-**启动前请编辑 `.env`，至少选择一种上游来源。** 服务没有内置 IP，也不会通过系统 DNS 查找上游。
+**首次启动前请编辑 [compose.yaml](compose.yaml) 的 `environment`，至少选择一种上游来源。** 服务没有内置 IP，也不会通过系统 DNS 查找上游。旧版用户请将 `.env` 中的自定义配置迁移到 `environment`，新版 Compose 文件不再自动把它们传入容器。
 
 - 手动指定：填写 `EDGE_IPS`，多个可用的 Cloudflare IP 用逗号分隔。
-- 自动优选：设置 `CFST_ENABLED=true` 并按下文挂载 CFST 和地址列表。
-- 外部 CSV：设置 `CFST_CSV=/input/result.csv`，在宿主机准备 `input/result.csv`。
+- 自动优选：设置 `CFST_ENABLED: "true"` 并按下文挂载 CFST 和地址列表。
+- 外部 CSV：直接在宿主机准备 `input/result.csv`，无需修改默认路径。
 
-以上三项均未设置或为空时，Compose 会在创建容器前提示并退出。仅复用已有状态卷时，可显式设置 `CFST_ENABLED=false`。此时如果缓存和 CSV 都没有可用地址，服务将报错退出。
+已有状态卷可直接复用。服务在启动监听前检查配置，若没有可用候选地址且未启用 CFST，会报错退出。后台启动后可用 `docker compose logs cf-ech-dns` 查看提示。
 
 ~~~sh
 docker compose up -d --build
@@ -33,7 +32,7 @@ docker compose up -d --build
 
 如果 5353 已被 mDNS 占用，可修改 [compose.yaml](compose.yaml) 中的宿主机端口。反向代理与本服务位于同一个 Docker 网络时，使用 `http://cf-ech-dns:8080/dns-query`。请限制访问范围，避免成为公共递归解析器。
 
-修改 [环境变量](.env.example) 后运行 `docker compose up -d --force-recreate`。使用 `docker compose down` 停止服务并保留状态卷。自定义状态卷时，请允许容器用户（UID 65532）写入 `/data`。
+修改 Compose 配置后运行 `docker compose up -d`。使用 `docker compose down` 停止服务并保留状态卷。自定义状态卷时，请允许容器用户（UID 65532）写入 `/data`。
 
 ## 上游 IP 优选
 
@@ -47,7 +46,7 @@ docker compose up -d --build
 
 从 [CloudflareSpeedTest Releases](https://github.com/XIU2/CloudflareSpeedTest/releases) 获取适用于本机架构的**静态链接 Linux 二进制**和地址列表，分别放入 `tools/cfst` 和 `tools/ip.txt`。Compose 将 `tools/` 只读挂载到 `/tools`。镜像基于 scratch，不含 CFST、Shell 或动态链接库。只挂载可信程序，它与 DNS 服务使用相同的容器权限。
 
-在 `.env` 中设置 `CFST_ENABLED=true`，删除旧的 `CFST_CSV=/input/result.csv` 设置以使用可写状态卷。旧版本的 `CFST_BIN` 和 `CFST_IP_FILE` 若为宿主机路径，请改为下表中的容器路径。
+在 `environment` 中设置 `CFST_ENABLED: "true"`。不要指定只读的 `/input/result.csv` 作为输出；默认使用可写状态卷。`CFST_BIN` 和 `CFST_IP_FILE` 使用容器内路径。
 
 ~~~sh
 chmod 755 tools tools/cfst
@@ -76,10 +75,12 @@ docker compose up -d --build --remove-orphans
 
 ## 环境变量
 
+监听地址可以只写端口号，也兼容 `:5353`、`127.0.0.1:5353` 和 `[::1]:5353`。使用 `""` 关闭单个入口，至少保留一个入口。修改容器内端口时须同步修改 `ports` 对应的目标端口。
+
 |变量|默认值|说明|
 |---|---|---|
-|DNS_LISTEN|:5353|UDP 和 TCP 监听，空值关闭|
-|HTTP_LISTEN|:8080|明文 HTTP，TLS 在反代终止，空值关闭|
+|DNS_LISTEN|5353|UDP 和 TCP 监听，空值关闭|
+|HTTP_LISTEN|8080|明文 HTTP，TLS 在反代终止，空值关闭|
 |DOH_PATH|/dns-query|精确匹配的路径|
 |TRUSTED_PROXIES|空|可信反代 IP / CIDR，逗号分隔，默认忽略全部转发头|
 |REAL_IP_HEADER|X-Real-IP|还可选 X-Forwarded-For 或 CF-Connecting-IP|
