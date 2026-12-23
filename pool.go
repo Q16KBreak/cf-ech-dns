@@ -47,6 +47,10 @@ func (s *service) startCFST(ctx context.Context) <-chan error {
 }
 
 func candidates(c config, old []string) []string {
+	return orderedCandidates(c, old, false)
+}
+
+func orderedCandidates(c config, old []string, startup bool) []string {
 	var out []string
 	seen := map[string]bool{}
 	add := func(ip string) {
@@ -55,13 +59,25 @@ func candidates(c config, old []string) []string {
 			seen[ip] = true
 		}
 	}
+	addKnown := func() {
+		for _, ip := range old {
+			add(ip)
+		}
+		for _, ip := range c.seeds {
+			add(ip)
+		}
+	}
+	if startup {
+		addKnown()
+	}
 	if c.csv != "" {
 		f, err := os.Open(c.csv)
 		if err == nil {
 			defer f.Close()
 			r := csv.NewReader(io.LimitReader(f, 4<<20))
 			r.FieldsPerRecord = -1
-			for len(out) < c.limit {
+			limit := len(out) + c.limit
+			for len(out) < limit {
 				row, err := r.Read()
 				if err != nil {
 					if err != io.EOF {
@@ -75,11 +91,12 @@ func candidates(c config, old []string) []string {
 			log.Printf("[WARNING] CSV: %v", err)
 		}
 	}
-	for _, ip := range append(append([]string{}, old...), c.seeds...) {
-		add(ip)
+	if !startup {
+		addKnown()
 	}
 	return out
 }
+
 func save(path string, s snapshot) error {
 	if path == "" {
 		return nil
@@ -246,20 +263,30 @@ func csvChanged(last, info os.FileInfo) bool {
 	return info != nil && (last == nil || !os.SameFile(last, info) || !last.ModTime().Equal(info.ModTime()) || last.Size() != info.Size())
 }
 
-func (s *service) run(ctx context.Context) {
+func startupState(c config) (snapshot, error) {
+	var state snapshot
+	if b, err := os.ReadFile(c.state); err == nil {
+		var saved snapshot
+		if json.Unmarshal(b, &saved) == nil && len(saved.IPs) <= 100 {
+			state.IPs = saved.IPs
+			if validConfig(saved.ECH) {
+				state.ECH = saved.ECH
+			}
+		}
+	}
+	if c.cfst == nil && len(c.seeds) == 0 && len(candidates(c, state.IPs)) == 0 {
+		return state, errors.New("没有可用的上游 IP。请在 .env 中填写 EDGE_IPS，或挂载 tools/cfst 和 tools/ip.txt 并设置 CFST_ENABLED=true，也可提供 input/result.csv。然后运行 docker compose up -d")
+	}
+	return state, nil
+}
+
+func (s *service) run(ctx context.Context, state snapshot) {
 	var running <-chan error
 	defer func() {
 		if running != nil {
 			<-running
 		}
 	}()
-	var state snapshot
-	if b, err := os.ReadFile(s.c.state); err == nil {
-		var saved snapshot
-		if json.Unmarshal(b, &saved) == nil && len(saved.IPs) <= 100 && validConfig(saved.ECH) {
-			state = saved
-		}
-	}
 	var all []*edge
 	var last os.FileInfo
 	var nextBootstrap time.Time
@@ -267,13 +294,13 @@ func (s *service) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		info, _ := os.Stat(s.c.csv)
 		changed := first || csvChanged(last, info)
+		ips := orderedCandidates(s.c, state.IPs, first)
 		if changed {
 			last = info
 			first = false
 		}
-		ips := candidates(s.c, state.IPs)
 		cfg := state.ECH
-		if len(cfg) == 0 && (changed || !time.Now().Before(nextBootstrap)) {
+		if len(ips) > 0 && len(cfg) == 0 && (changed || !time.Now().Before(nextBootstrap)) {
 			for _, ip := range ips {
 				b, err := verifiedConfig(ctx, s.c.timeout, ip, nil)
 				if ctx.Err() != nil {

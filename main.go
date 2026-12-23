@@ -118,10 +118,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	state, err := startupState(c)
+	if err != nil {
+		return err
+	}
 	s := &service{c: c, wake: make(chan struct{}, 1), updates: make(chan *retryEvent, 1)}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	poolDone := make(chan struct{})
-	go func() { defer close(poolDone); s.run(ctx) }()
+	go func() { defer close(poolDone); s.run(ctx, state) }()
 	defer func() { stop(); <-poolDone }()
 	errs := make(chan error, 3)
 	var servers []*dns.Server

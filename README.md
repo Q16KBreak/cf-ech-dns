@@ -9,6 +9,17 @@ cf-ech-dns 接收 UDP、TCP 和 DoH 请求，通过启用 ECH 的 HTTP/2 连接�
 ~~~sh
 mkdir -p input tools
 cp -n .env.example .env
+~~~
+
+**启动前请编辑 `.env`，至少选择一种上游来源。** 服务没有内置 IP，也不会通过系统 DNS 查找上游。
+
+- 手动指定：填写 `EDGE_IPS`，多个可用的 Cloudflare IP 用逗号分隔。
+- 自动优选：设置 `CFST_ENABLED=true` 并按下文挂载 CFST 和地址列表。
+- 外部 CSV：设置 `CFST_CSV=/input/result.csv`，在宿主机准备 `input/result.csv`。
+
+以上三项均未设置或为空时，Compose 会在创建容器前提示并退出。仅复用已有状态卷时，可显式设置 `CFST_ENABLED=false`。此时如果缓存和 CSV 都没有可用地址，服务将报错退出。
+
+~~~sh
 docker compose up -d --build
 ~~~
 
@@ -26,7 +37,9 @@ docker compose up -d --build
 
 ## 上游 IP 优选
 
-默认使用 `EDGE_IPS` 指定的地址。提供 CSV 后按文件顺序优先选用候选地址。服务不发送主动 DNS 探测。每个 IP 独立计数，真实查询连续发生 3 次传输或协议错误后停用，由后续候选补位。有效 DNS 应答（包括 NXDOMAIN）清零计数，客户端取消不计入失败。每次查询最多尝试两个端点。
+启动时依次选用历史 IP、`EDGE_IPS` 和 CSV 中的地址，自动去重。无候选且已启用 CFST 时会立即测速。运行中热加载 CSV 时优先使用新文件中的地址。
+
+服务不发送主动 DNS 探测。每个 IP 独立计数，真实查询连续发生 3 次传输或协议错误后停用，由后续候选补位。有效 DNS 应答（包括 NXDOMAIN）清零计数，客户端取消不计入失败。每次查询最多尝试两个端点。
 
 服务优先使用持久化的 ECH 配置，没有缓存时通过 TLS RetryConfigs 引导。没有定时刷新任务。服务器拒绝 ECH 时，服务验证返回的新配置；若服务器未提供配置，则重新引导。并发请求共享更新结果，原查询最多因 ECH 拒绝重试一次。ECH 拒绝不计入 IP 失败次数。无法安全连接时返回 `SERVFAIL`，不回退到未启用 ECH 的连接。
 
@@ -73,7 +86,7 @@ docker compose up -d --build --remove-orphans
 |REAL_IP_RECURSIVE|false|仅影响 X-Forwarded-For。默认取最右侧地址，开启后从右向左跳过可信代理|
 |REAL_PORT_HEADER|X-Real-Port|客户端源端口请求头，留空关闭；只接受可信反代传来的单个端口（1–65535）|
 |QUERY_LOG|true|是否向 stdout 输出含 IP 和域名的查询日志|
-|EDGE_IPS|172.64.229.186|逗号分隔的固定候选 IP|
+|EDGE_IPS|空|逗号分隔的固定候选 IP|
 |CFST_CSV|/input/result.csv|外部 CSV 路径，空值关闭；启用 CFST 时默认 `/data/result.csv`，必须可写|
 |CANDIDATES|20|最多读取多少个不同 CSV 地址（上限 100），额外保留上轮和固定候选|
 |POOL_SIZE|5|活跃池大小，不超过 CANDIDATES|

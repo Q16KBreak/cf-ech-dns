@@ -1,3 +1,6 @@
+# Compose checks presence; the service validates the configured sources and persisted state.
+x-check-upstream: "${CFST_CSV:-${CFST_ENABLED:-${EDGE_IPS:?请在 .env 中填写 EDGE_IPS 或设置 CFST_ENABLED=true。外部 CSV 请设置 CFST_CSV，仅使用已有缓存请显式设置 CFST_ENABLED=false。}}}"
+
 services:
   cf-ech-dns:
     build: .
@@ -6,6 +9,10 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     init: true
+    # 首次启动：在 .env 中填写 EDGE_IPS 或启用 CFST，也可提供 input/result.csv。
+    environment:
+      EDGE_IPS: "${EDGE_IPS:-}"
+      CFST_ENABLED: "${CFST_ENABLED:-false}"
     ports:
       - "127.0.0.1:5353:5353/udp"
       - "127.0.0.1:5353:5353/tcp"

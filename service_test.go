@@ -337,6 +337,37 @@ cat "$input" > "$2"
 	}
 }
 
+func TestStartupSources(t *testing.T) {
+	dir := t.TempDir()
+	c := config{state: filepath.Join(dir, "state.json"), csv: filepath.Join(dir, "result.csv"), limit: 1}
+	if _, err := startupState(c); err == nil {
+		t.Fatal("accepted empty configuration")
+	}
+	c.cfst = &cfstConfig{}
+	if _, err := startupState(c); err != nil {
+		t.Fatal(err)
+	}
+	c.cfst = nil
+	if err := save(c.state, snapshot{IPs: []string{"1.1.1.1"}}); err != nil {
+		t.Fatal(err)
+	}
+	state, err := startupState(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.state = ""
+	if err := os.WriteFile(c.csv, []byte("104.16.248.249,10\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := startupState(c); err != nil {
+		t.Fatal(err)
+	}
+	c.seeds = []string{"1.0.0.1"}
+	if got := orderedCandidates(c, state.IPs, true); !slices.Equal(got, []string{"1.1.1.1", "1.0.0.1", "104.16.248.249"}) {
+		t.Fatal(got)
+	}
+}
+
 func TestCandidates(t *testing.T) {
 	dir := t.TempDir()
 	c := config{csv: filepath.Join(dir, "result.csv"), limit: 2, seeds: []string{"1.1.1.1"}}
