@@ -4,9 +4,11 @@ cf-ech-dns 接收 UDP、TCP 和 DoH 请求，通过启用 ECH 的 HTTP/2 连接�
 
 ## 快速开始
 
-在项目目录准备挂载目录：
+克隆仓库，进入项目目录并创建挂载目录：
 
 ~~~sh
+git clone https://github.com/Q16KBreak/cf-ech-dns.git
+cd cf-ech-dns
 mkdir -p input tools
 ~~~
 
