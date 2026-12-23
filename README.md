@@ -9,10 +9,11 @@ cf-ech-dns 接收 UDP、TCP 和 DoH 请求，通过启用 ECH 的 HTTP/2 连接�
 ~~~sh
 git clone https://github.com/Q16KBreak/cf-ech-dns.git
 cd cf-ech-dns
+cp compose.example.yaml compose.yaml
 mkdir -p input tools
 ~~~
 
-**首次启动前请编辑 [compose.yaml](compose.yaml) 的 `environment`，至少选择一种上游来源。** 服务没有内置 IP，也不会通过系统 DNS 查找上游。旧版用户请将 `.env` 中的自定义配置迁移到 `environment`，新版 Compose 文件不再自动把它们传入容器。
+**首次启动前请编辑 `compose.yaml` 的 `environment`，至少选择一种上游来源。** 仓库仅跟踪 [Compose 示例](compose.example.yaml)，本地配置由 Git 忽略。服务没有内置 IP，也不会通过系统 DNS 查找上游。
 
 - 手动指定：填写 `EDGE_IPS`，多个可用的 Cloudflare IP 用逗号分隔。
 - 自动优选：设置 `CFST_ENABLED: "true"` 并按下文挂载 CFST 和地址列表。
@@ -32,7 +33,7 @@ docker compose up -d --build
 | DoH 反代入口 | `http://127.0.0.1:8080/dns-query` |
 | 存活与就绪状态 | `/healthz`、`/readyz` |
 
-如果 5353 已被 mDNS 占用，可修改 [compose.yaml](compose.yaml) 中的宿主机端口。反向代理与本服务位于同一个 Docker 网络时，使用 `http://cf-ech-dns:8080/dns-query`。请限制访问范围，避免成为公共递归解析器。
+如果 5353 已被 mDNS 占用，可修改 `ports` 中的宿主机端口。修改容器内监听端口时，同步调整 `ports` 的目标端口。反向代理与本服务位于同一个 Docker 网络时，使用 `http://cf-ech-dns:8080/dns-query`。请限制访问范围，避免成为公共递归解析器。
 
 修改 Compose 配置后运行 `docker compose up -d`。使用 `docker compose down` 停止服务并保留状态卷。自定义状态卷时，请允许容器用户（UID 65532）写入 `/data`。
 
@@ -77,12 +78,10 @@ docker compose up -d --build --remove-orphans
 
 ## 环境变量
 
-监听地址可以只写端口号，也兼容 `:5353`、`127.0.0.1:5353` 和 `[::1]:5353`。使用 `""` 关闭单个入口，至少保留一个入口。修改容器内端口时须同步修改 `ports` 对应的目标端口。
-
 |变量|默认值|说明|
 |---|---|---|
-|DNS_LISTEN|5353|UDP 和 TCP 监听，空值关闭|
-|HTTP_LISTEN|8080|明文 HTTP，TLS 在反代终止，空值关闭|
+|DNS_LISTEN|5353|UDP/TCP，如 `5353`、`:5353`、`127.0.0.1:5353`；`""` 关闭|
+|HTTP_LISTEN|8080|明文 HTTP（反代终止 TLS），如 `8080`、`[::1]:8080`；`""` 关闭，至少保留一个入口|
 |DOH_PATH|/dns-query|精确匹配的路径|
 |TRUSTED_PROXIES|空|可信反代 IP / CIDR，逗号分隔，默认忽略全部转发头|
 |REAL_IP_HEADER|X-Real-IP|还可选 X-Forwarded-For 或 CF-Connecting-IP|

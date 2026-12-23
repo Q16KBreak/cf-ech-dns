@@ -17,6 +17,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate Compose
-        run: docker compose config -q
+        run: docker compose -f compose.example.yaml config -q
       - name: Run Go tests and build the image
         run: docker build --pull -t cf-ech-dns:ci .

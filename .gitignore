@@ -1,4 +1,6 @@
 .env
+/compose.yaml
+/compose.yml
 input/
 data/
 cf-ech-dns
