@@ -19,6 +19,7 @@ type config struct {
 	timeout                                     time.Duration
 	limit, size                                 int
 	logs                                        bool
+	recursive                                   bool
 }
 
 func env(key, fallback string) string {
@@ -78,6 +79,9 @@ func loadConfig() (config, error) {
 	if c.proxies, err = parseProxies(env("TRUSTED_PROXIES", "")); err != nil {
 		return c, err
 	}
+	if c.recursive, err = strconv.ParseBool(env("REAL_IP_RECURSIVE", "false")); err != nil {
+		return c, fmt.Errorf("REAL_IP_RECURSIVE: %w", err)
+	}
 	if c.logs, err = strconv.ParseBool(env("QUERY_LOG", "true")); err != nil {
 		return c, err
 	}
@@ -113,7 +117,7 @@ func (c config) client(r *http.Request) string {
 	if c.header != "X-Forwarded-For" && len(hops) != 1 {
 		return r.RemoteAddr
 	}
-	// Walk only a contiguous trusted suffix, never trust an arbitrary leftmost entry.
+	// By default only the rightmost address was appended by our direct proxy.
 	addr := peer.Addr().Unmap()
 	for i := len(hops) - 1; i >= 0 && c.trusted(addr); i-- {
 		a, e := netip.ParseAddr(strings.TrimSpace(hops[i]))
@@ -121,6 +125,9 @@ func (c config) client(r *http.Request) string {
 			return r.RemoteAddr
 		}
 		addr = a.Unmap()
+		if !c.recursive {
+			break
+		}
 	}
 	// Only pair a forwarded port with a successfully resolved client IP.
 	var port uint16

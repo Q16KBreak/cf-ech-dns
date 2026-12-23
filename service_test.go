@@ -34,7 +34,7 @@ func TestRealIP(t *testing.T) {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.RemoteAddr = x.peer
 		r.Header.Set(x.h, x.v)
-		c := config{header: x.h, proxies: proxies}
+		c := config{header: x.h, proxies: proxies, recursive: true}
 		if got := c.client(r); got != x.want {
 			t.Errorf("%v got %s", x, got)
 		}
@@ -43,6 +43,39 @@ func TestRealIP(t *testing.T) {
 		if _, e := parseProxies(bad); e == nil {
 			t.Fatal(bad)
 		}
+	}
+}
+
+func TestRealIPRecursive(t *testing.T) {
+	t.Setenv("TRUSTED_PROXIES", "192.168.3.0/24")
+	t.Setenv("REAL_IP_HEADER", "X-Forwarded-For")
+	t.Setenv("REAL_PORT_HEADER", "X-Real-Port")
+	t.Setenv("REAL_IP_RECURSIVE", "false")
+	if err := os.Unsetenv("REAL_IP_RECURSIVE"); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.RemoteAddr = "192.168.3.20:9000"
+	r.Header.Set("X-Forwarded-For", "1.2.3.4, 192.0.2.7, 192.168.3.100")
+	r.Header.Set("X-Real-Port", "52891")
+	check := func(want string) {
+		t.Helper()
+		c, err := loadConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.client(r); got != want {
+			t.Fatalf("got %s, want %s", got, want)
+		}
+	}
+	check("192.168.3.100:52891")
+	t.Setenv("REAL_IP_RECURSIVE", "true")
+	check("192.0.2.7:52891")
+	r.RemoteAddr = "192.0.2.2:9000"
+	check(r.RemoteAddr)
+	t.Setenv("REAL_IP_RECURSIVE", "invalid")
+	if _, err := loadConfig(); err == nil {
+		t.Fatal("accepted invalid REAL_IP_RECURSIVE")
 	}
 }
 

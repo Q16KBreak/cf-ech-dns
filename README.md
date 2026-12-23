@@ -70,6 +70,7 @@ docker compose up -d --build --remove-orphans
 |DOH_PATH|/dns-query|精确匹配的路径|
 |TRUSTED_PROXIES|空|可信反代 IP / CIDR，逗号分隔，默认忽略全部转发头|
 |REAL_IP_HEADER|X-Real-IP|还可选 X-Forwarded-For 或 CF-Connecting-IP|
+|REAL_IP_RECURSIVE|false|仅影响 X-Forwarded-For。默认取最右侧地址，开启后从右向左跳过可信代理|
 |REAL_PORT_HEADER|X-Real-Port|客户端源端口请求头，留空关闭；只接受可信反代传来的单个端口（1–65535）|
 |QUERY_LOG|true|是否向 stdout 输出含 IP 和域名的查询日志|
 |EDGE_IPS|172.64.229.186|逗号分隔的固定候选 IP|
@@ -97,7 +98,9 @@ location = /dns-query {
 
 仅将实际连接到服务的反代 IP 或专用网段加入 `TRUSTED_PROXIES`。未受信任的请求只记录 TCP 对端地址和端口。
 
-多层反代可设置 `REAL_IP_HEADER=X-Forwarded-For`。服务从右向左跳过可信代理，取第一个不受信任的地址。客户端端口应由最外层可信代理设置，内层代理保留该值。无法保证来源时，将 `REAL_PORT_HEADER` 留空。端口缺失、重复或无效时，日志中显示为 0。
+使用 `REAL_IP_HEADER=X-Forwarded-For` 时，单层反代保留默认值 `REAL_IP_RECURSIVE=false`，即使客户端位于可信网段也只取最右侧地址。多层反代若要保留原有递归行为，请显式设置 `REAL_IP_RECURSIVE=true`，并将各层代理加入可信列表。此时取从右向左第一个非可信地址，全部可信时取最左侧地址。不要将普通客户端所在网段整体设为可信代理。
+
+客户端端口应由最外层可信代理设置，内层代理保留该值。无法保证来源时，将 `REAL_PORT_HEADER` 留空。端口缺失、重复或无效时，日志中显示为 0。
 
 ## 许可证
 
