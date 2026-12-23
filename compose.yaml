@@ -1,0 +1,21 @@
+services:
+  cf-ech-dns:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    ports:
+      - "127.0.0.1:5353:5353/udp"
+      - "127.0.0.1:5353:5353/tcp"
+      - "127.0.0.1:8080:8080/tcp"
+    volumes:
+      - ./input:/input:ro
+      - ./tools:/tools:ro
+      - state:/data
+    env_file:
+      - path: .env
+        required: false
+volumes:
+  state:

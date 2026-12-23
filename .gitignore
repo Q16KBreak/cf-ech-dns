@@ -1,0 +1,8 @@
+.env
+input/
+data/
+cf-ech-dns
+*.test
+tools/
+/cfst
+/ip.txt
